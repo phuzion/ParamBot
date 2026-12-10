@@ -16,7 +16,14 @@ from mwparserfromhell.nodes.extras import Parameter
 from . import messages as msg
 from .rules import MERGE, REMOVE, Rule, RuleSet
 from .templatescan import KnownParams
-from .wikitext import is_blank, normalize_template_name, param_name, same_value, split_ws
+from .wikitext import (
+    is_blank,
+    normalize_template_name,
+    param_name,
+    same_value,
+    split_ws,
+    strip_comments,
+)
 
 __all__ = ['TemplateRules', 'Change', 'Issue', 'FixResult', 'fix_wikitext']
 
@@ -27,6 +34,8 @@ DUPLICATE = 'duplicate'      # both were set to the same value; the old one was 
 MERGED = 'merged'            # both were set; the old value was appended to the new one
 REMOVED = 'removed'          # a "remove" rule
 EMPTY = 'empty'              # the old parameter was empty and was removed
+UNNAMED = 'unnamed'          # an unnamed (positional) parameter holding a parameter name
+UNNAMED_EMPTY = 'unnamed empty'   # an empty unnamed parameter, such as a stray "|"
 
 
 @dataclass(frozen=True)
@@ -75,6 +84,10 @@ class Change:
             return f'merged {self.old} into {self.new}'
         if self.action == EMPTY:
             return f'removed empty {self.old}'
+        if self.action == UNNAMED:
+            return f'removed unnamed parameter "{self.old}"'
+        if self.action == UNNAMED_EMPTY:
+            return 'removed empty unnamed parameter'
         return f'removed {self.old}'
 
 
@@ -137,6 +150,37 @@ class _CallFixer:
         for param in list(self.call.params):
             if param.showkey and any(p is param for p in self.call.params):
                 self._fix_param(param)
+        self._fix_unnamed()
+
+    def _fix_unnamed(self) -> None:
+        """Remove unnamed (positional) parameters the template doesn't
+        accept: empty ones, such as a stray "|", and ones that hold only a
+        parameter name, such as "| death_place" left without its "=".  Others
+        hold text that needs a name, so they go to a human.
+
+        This needs the template's list of accepted parameters, and is left
+        alone for a template that takes any numbered parameter, or a call that
+        names one, since removing one would renumber the rest."""
+        known = self.target.known
+        unnamed = [p for p in self.call.params if not p.showkey]
+        if known is None or not unnamed:
+            return
+        if any(param_name(p) in known for p in unnamed) or any(
+                p.showkey and param_name(p).isdigit() for p in self.call.params):
+            return
+        for param in unnamed:
+            value = strip_comments(param.value).strip()
+            if '<!--' in str(param.value):
+                if value:
+                    self._issue(param_name(param), None, msg.unnamed_has_comment())
+            elif not value:
+                self.call.remove(param)
+                self._change('', None, UNNAMED_EMPTY, False)
+            elif value in known or self.target.rules.lookup(value) is not None:
+                self.call.remove(param)
+                self._change(value, None, UNNAMED, True)
+            else:
+                self._issue(param_name(param), None, msg.unnamed_has_text(_shortened(value)))
 
     def _fix_param(self, param: Parameter) -> None:
         name = param_name(param)
@@ -199,6 +243,12 @@ class _CallFixer:
 
     def _issue(self, param: str, target: str | None, reason: str) -> None:
         self.result.issues.append(Issue(self.target.template, param, target, reason))
+
+
+def _shortened(text: str, limit: int = 60) -> str:
+    """text on one line, cut to about limit characters, for the report."""
+    text = ' '.join(text.split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
 
 
 def _renamed(raw: str, new: str, aligned: bool = False) -> str:
