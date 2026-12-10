@@ -10,7 +10,7 @@
 -->
 [[User:ParamBot|ParamBot]] reads the pages listed here to find out which template parameters to fix.
 
-When a template stops accepting an old parameter name (for example {{tl|Infobox settlement}} replacing {{para|imagesize}} with {{para|image_size}}), a revert can put the old name back into an article. The infobox then silently drops that information and the article shows up in the template's "unknown parameters" category. Four times a day, ParamBot checks those categories and renames the old parameters to the new ones. It changes nothing else.
+When a template stops accepting an old parameter name (for example {{tl|Infobox settlement}} replacing {{para|imagesize}} with {{para|image_size}}), a revert can put the old name back into an article. The infobox then silently drops that information and the article shows up in the template's "unknown parameters" category. Four times a day, ParamBot checks those categories and renames the old parameters to the new ones. It also deletes unnamed parameters the template doesn't accept, such as a stray <code>| death_place</code> left without its "=". It changes nothing else.
 
 '''Only add renames that already have consensus.''' Usually that means the template's deprecated-parameter check listed them.
 

@@ -521,6 +521,15 @@ def name_has_comment() -> str:
     return 'parameter name contains a comment'
 
 
+def unnamed_has_text(text: str) -> str:
+    return (f'an unnamed parameter holds "{quoted(text)}", which the template does not show; '
+            'give it the right name or remove it')
+
+
+def unnamed_has_comment() -> str:
+    return 'an unnamed parameter holds a comment, so the bot left it alone'
+
+
 def target_rejected(target: str) -> str:
     return f'the template does not accept {para(target)}; check the rule'
 
