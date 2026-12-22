@@ -8,6 +8,9 @@
   # in parambot.toml: the command line wins over it.)
   command: cd $HOME/parambot && PYWIKIBOT_DIR=$HOME/parambot ./venv/bin/python -m parambot run --live --max-hours 5
   image: python3.13
+  # Toolforge's default is 512Mi. Each page is let go once checked, so a run
+  # needs little, but a batch of long articles shouldn't end one.
+  mem: 1Gi
   # Every six hours: 01:23, 07:23, 13:23 and 19:23 UTC. Toolforge's macros jump
   # from @hourly to @daily, so the times are fixed here, off the hour, when
   # everyone else's jobs start. --max-hours 5 above ends each run before the

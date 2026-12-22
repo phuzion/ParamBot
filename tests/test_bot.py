@@ -364,6 +364,18 @@ def test_error_on_one_page_is_reported_and_the_run_continues(tmp_path):
         ('B', 'error: ConnectionError: API timed out')]
 
 
+def test_each_page_is_let_go_once_it_is_done_with(tmp_path):
+    # Otherwise every page's text stays in memory until the run ends, and
+    # thousands of pages ran the job out of memory on Toolforge.
+    opts = options(live=True, out_dir=str(tmp_path))
+    pages = [article('Edited'), article('Fine', FIXED_TEXT),
+             article('Excluded', may_edit=False), article('Broken', broken=True)]
+    wiki = wiki_for(opts).populate(OFFICEHOLDER_CATEGORY, *pages)
+    report = ParamBot(wiki, opts).run()
+    assert report.edits == 1
+    assert [page.cache_cleared for page in pages] == [1, 1, 1, 1]
+
+
 @pytest.mark.parametrize('failures', [5, 2])
 def test_repeated_errors_stop_the_run(tmp_path, failures):
     opts = options(out_dir=str(tmp_path), failures_in_a_row=failures)

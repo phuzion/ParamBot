@@ -101,6 +101,11 @@ class FakePage:
         self._broken, self._save_error, self._on_save = broken, save_error, on_save
         self.saved = []       # the text of each save
         self.summaries = []   # the summary of each save
+        self.cache_cleared = 0  # times the bot let go of the loaded page
+
+    def clear_cache(self):
+        # Kept: tests check the text after the run.
+        self.cache_cleared += 1
 
     def title(self, *, with_ns=True):
         prefix, _, rest = self._title.partition(':')

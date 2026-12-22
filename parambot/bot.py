@@ -468,6 +468,11 @@ class ParamBot:
                     raise RuntimeError(msg.too_many_failures(failures, error)) from error
             else:
                 failures = 0
+            finally:
+                # Pywikibot keeps a loaded page's text and templates on the
+                # Page, which candidates (and the loader's list) hold until
+                # the run ends: thousands of pages ran out of memory.
+                page.clear_cache()
 
     def _end_early(self, why: str) -> None:
         self.report.notes.append(why)
