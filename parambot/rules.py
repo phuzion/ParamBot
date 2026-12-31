@@ -131,7 +131,8 @@ class RuleSet:
     renames: dict[str, Rule] = field(default_factory=dict)   # by old name
     removes: dict[str, Rule] = field(default_factory=dict)   # by name
     patterns: list[Rule] = field(default_factory=list)       # names with "#", in order
-    ignored: set[str] = field(default_factory=set)           # old names whose rows disagree
+    ignored: set[str] = field(default_factory=set)           # old names whose rows can't be used
+    ignored_patterns: list[LuaPattern] = field(default_factory=list)   # and those with "#"
     merge_disputed: set[str] = field(default_factory=set)    # rows disagree about merging
 
     def lookup(self, name: str) -> Match | None:
@@ -151,6 +152,11 @@ class RuleSet:
         first = matches[0]
         others = tuple(m.rule for m in matches[1:] if m.target != first.target)
         return Match(first.rule, first.target, others)
+
+    def ignores(self, name: str) -> bool:
+        """True if there were rows for a parameter name, but the bot can't use
+        them: they disagree, or go round in a circle."""
+        return name in self.ignored or any(p.fullmatch(name) for p in self.ignored_patterns)
 
     def written(self, old: str, pattern: bool | None = None) -> Rule | None:
         """The rule for an old name exactly as written: "termstart#", not
@@ -481,6 +487,8 @@ def _add_rule(ruleset: RuleSet, old: str, new: str | None, conflict: str,
         # The rows disagree about what old becomes, so don't guess.
         ruleset.discard(old)
         ruleset.ignored.add(old)
+        if existing.pattern is not None:
+            ruleset.ignored_patterns.append(existing.pattern)
         problems.append(msg.rows_disagree(ruleset.template, old, existing.new, new))
     elif existing.kind == RENAME and existing.conflict != conflict:
         # Only some of the rows say merge.  Not merging is the safe choice.
@@ -564,6 +572,7 @@ def _resolve_chains(ruleset: RuleSet, problems: list[str]) -> None:
             if new in seen:
                 problems.append(msg.rename_loop(ruleset.template, old))
                 del renames[old]
+                ruleset.ignored.add(old)
                 break
             seen.add(new)
             new = renames[new].new

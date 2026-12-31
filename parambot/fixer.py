@@ -51,11 +51,11 @@ class TemplateRules:
     def lookup(self, name: str) -> tuple[Match, RuleSet] | None:
         """The rule for a parameter name, if there is one, and the rules it's
         from.  The template's own rules win over shared ones, even if its
-        own rows for the name disagree, and so aren't used."""
+        own rows for the name can't be used."""
         match = self.rules.lookup(name)
         if match is not None:
             return match, self.rules
-        if name in self.rules.ignored:
+        if self.rules.ignores(name):
             return None
         found = [(match, shared) for shared in self.shared
                  if (match := shared.lookup(name)) is not None]

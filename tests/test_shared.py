@@ -168,6 +168,24 @@ def test_own_rows_that_disagree_keep_a_shared_rule_out(tmp_path):
     assert page.saved == []
 
 
+@pytest.mark.parametrize('building', [
+    (('mapframe-zoom#', 'zoom#'), ('mapframe-zoom#', 'name#')),
+    (('mapframe-zoom', 'zom'), ('zom', 'mapframe-zoom'))], ids=['numbered', 'loop'])
+def test_own_rows_that_cant_be_used_keep_a_shared_rule_out(tmp_path, building):
+    # Rows with "#" that disagree, and renames that go round in a circle.
+    setup = Setup(tmp_path, building=(*building, ('nome', 'name')))
+    page = setup.article('Infobox building')
+    setup.run()
+    assert page.saved == []
+
+
+def test_own_rows_that_disagree_only_keep_out_the_names_they_cover(tmp_path):
+    setup = Setup(tmp_path, building=(('zoom#', 'name#'), ('zoom#', 'nome#')))
+    page = setup.article('Infobox building')
+    setup.run()
+    assert page.text == '{{Infobox building|name=A|mapframe_zoom=9}}'
+
+
 def test_a_summary_for_both_kinds_of_rule_links_to_the_index(tmp_path):
     setup = Setup(tmp_path)
     page = FakePage('Both', '{{Infobox building|nome=A|mapframe-zoom=9}}')
@@ -286,6 +304,29 @@ def test_a_template_whose_rules_are_under_a_redirect_is_not_added_again(tmp_path
         rules_page(setup.opts, 'Infobox edifice',
                    own_rules('Infobox edifice', ('nome', 'name')), 2002))
     report = setup.run()
+    assert not any('no rules page' in note for note in setup.said(report.notes))
+
+
+@pytest.mark.parametrize('heading, revision, templates', [
+    ('Inactive', '', ()),
+    ('Active', '', ()),
+    ('Inactive', 2002, ('Infobox building',)),
+    ('Active', 2002, ('Infobox building',))])
+def test_a_template_listed_under_a_redirect_is_kept_out(tmp_path, heading, revision, templates):
+    # Even if its rules weren't read, with no approved revision, or aren't
+    # used, with --template naming the template itself.
+    setup = Setup(tmp_path, templates=templates, index='== Active ==\n'
+                  + link_rule(MAPFRAME, MAPFRAME_REVISION)
+                  + f'== {heading} ==\n' + link_rule('Infobox edifice', revision))
+    actual = template('Infobox building')
+    edifice = FakePage('Template:Infobox edifice', redirect_to=actual)
+    actual._redirects.append(edifice)
+    setup.wiki.add(actual, edifice, rules_page(
+        setup.opts, 'Infobox edifice',
+        own_rules('Infobox edifice', ('mapframe-zoom', 'zoom')), 2002))
+    page = setup.article('Infobox building')
+    report = setup.run()
+    assert page.saved == []
     assert not any('no rules page' in note for note in setup.said(report.notes))
 
 

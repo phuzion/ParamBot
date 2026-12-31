@@ -108,7 +108,8 @@ def _add_shared_only(wiki: Wiki, shared: list[RuleSet], prepared: Prepared, repo
     unreported = Report()
     rulesets = [RuleSet(name, default_unknown_category(name)) for name in sorted(names)]
     found = _prepare_listed(wiki, rulesets, shared, unreported, own_category=False)
-    added = [target for target in found.ready if target.shared]
+    # A template may be listed under a redirect to it, so look at all its names.
+    added = [target for target in found.ready if target.shared and not target.names & taken]
     for ruleset in shared:
         its_own = [target.template for target in added if ruleset in target.shared]
         if its_own:
