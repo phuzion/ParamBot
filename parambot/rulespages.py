@@ -21,6 +21,12 @@ revision, and the rules pages themselves needn't be protected: an edit to one
 does nothing until a template editor reviews it and approves the new
 revision.  LinkRule only shows the list nicely; the bot reads the index's
 wikitext, so what the template displays doesn't matter to it.
+
+Rules that many templates need are on a shared page instead, under Shared/,
+such as User:ParamBot/Rules/Shared/Mapframe.  The index lists it like any
+other, so it's approved, paused and checked the same way.  Its caption names
+the setting of the templates it's for (see rules.parse_shared), and prepare
+works out which those are.
 """
 
 import logging
@@ -34,7 +40,7 @@ from mwparserfromhell.wikicode import Wikicode
 
 from . import messages as msg
 from .options import Options
-from .rules import Config, parse_config
+from .rules import Config, RuleSet, parse_config, parse_shared
 from .wiki import Revision, Wiki, WikiPage
 from .wikitext import normalize_template_name, normalize_title, strip_comments
 
@@ -43,6 +49,7 @@ log = logging.getLogger('parambot')
 ACTIVE = 'active'
 INACTIVE = 'inactive'
 FILE_EXTENSION = '.mediawiki'
+SHARED = 'Shared'   # shared rules pages are under this one: Shared/Mapframe
 
 
 @dataclass
@@ -109,8 +116,9 @@ def read_rules_pages(wiki: Wiki, index: WikiPage, options: Options) -> Config:
         text = _approved_text(entry, approved.get(entry.revision), options, config)
         if text is None:
             continue
-        page_config = parse_config(text, template_for(entry.title, options.rules_page))
-        if not page_config.rulesets:
+        name = template_for(entry.title, options.rules_page)
+        page_config = parse_shared(text, name) if is_shared(name) else parse_config(text, name)
+        if not (page_config.rulesets or page_config.shared or page_config.problems):
             config.problems.append(msg.rules_page_empty(
                 template_for(entry.title, options.rules_page), entry.revision))
         log.debug('Read %s, revision %d (%s)', entry.title, entry.revision,
@@ -233,6 +241,11 @@ def template_for(title: str, index: str) -> str:
     return normalize_template_name(title[len(index) + 1:])
 
 
+def is_shared(name: str) -> bool:
+    """True for the name of a shared rules page, such as Shared/Mapframe."""
+    return name.startswith(f'{SHARED}/')
+
+
 def subpage(target: str, index: str) -> str | None:
     """The full title of the page target names, if it's a subpage of index.
     target is what a link or transclusion names, such as "/Infobox foo",
@@ -290,11 +303,18 @@ def _linked(code: Wikicode, index: str) -> Iterator[str]:
 
 def read_rules_files(paths: Iterable[str]) -> Config:
     """Rules from local files instead of the wiki, all active.  A directory
-    stands for every .mediawiki file in it."""
+    stands for every .mediawiki file in it, and in its Shared directory.  A
+    file in a directory called Shared holds shared rules."""
     sources = []
     for path in _files(paths):
         with open(path, encoding='utf-8') as f:
-            sources.append(_Source(path, parse_config(f.read())))
+            text = f.read()
+        folder, name = os.path.split(os.path.abspath(path))
+        if os.path.basename(folder) == SHARED:
+            name = normalize_template_name(f'{SHARED}/{name.removesuffix(FILE_EXTENSION)}')
+            sources.append(_Source(path, parse_shared(text, name)))
+        else:
+            sources.append(_Source(path, parse_config(text)))
     return _combine(sources, Config())
 
 
@@ -303,6 +323,9 @@ def _files(paths: Iterable[str]) -> Iterator[str]:
         if os.path.isdir(path):
             yield from sorted(os.path.join(path, name) for name in os.listdir(path)
                               if name.endswith(FILE_EXTENSION))
+            shared = os.path.join(path, SHARED)
+            if os.path.isdir(shared):
+                yield from _files([shared])
         else:
             yield path
 
@@ -311,16 +334,19 @@ def _files(paths: Iterable[str]) -> Iterator[str]:
 
 def _combine(sources: list[_Source], config: Config) -> Config:
     """Put every source's rules into config.  A template's rules must all be
-    on one page: if two pages have rules for it, neither is used."""
+    on one page: if two pages have rules for it, neither is used.  So must
+    the shared rules for a setting."""
     homes: dict[str, str] = {}    # template -> the source its rules came from
     shared: set[str] = set()      # templates with rules in more than one source
     for source in sources:
         config.problems.extend(source.config.problems)
         config.notes.extend(source.config.notes)
-        for template, ruleset in source.config.rulesets.items():
+        for ruleset in (*source.config.rulesets.values(), *source.config.shared):
             ruleset.page = source.name if source.revision is not None else ''
             ruleset.revision = source.revision
             ruleset.active = source.active
+        config.shared.extend(source.config.shared)
+        for template, ruleset in source.config.rulesets.items():
             if template in shared:
                 continue
             if template in homes:
@@ -331,4 +357,21 @@ def _combine(sources: list[_Source], config: Config) -> Config:
                 continue
             homes[template] = source.name
             config.rulesets[template] = ruleset
+    config.shared = _one_per_setting(config)
     return config
+
+
+def _one_per_setting(config: Config) -> list[RuleSet]:
+    """The shared rules, without any whose setting has them on two pages.
+    Inactive ones are never used, so they don't count."""
+    by_setting: dict[str, list[RuleSet]] = {}
+    for ruleset in config.shared:
+        if ruleset.active:
+            by_setting.setdefault(ruleset.setting, []).append(ruleset)
+    dropped: set[int] = set()
+    for setting, rulesets in by_setting.items():
+        if len(rulesets) > 1:
+            config.problems.append(
+                msg.shared_twice(setting, [ruleset.template for ruleset in rulesets]))
+            dropped |= {id(ruleset) for ruleset in rulesets}
+    return [ruleset for ruleset in config.shared if id(ruleset) not in dropped]

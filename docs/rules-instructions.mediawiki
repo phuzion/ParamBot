@@ -32,6 +32,26 @@ Each template's rules are on a page of their own, named after the template: the 
 
 '''This page is template-editor protected''', and the bot refuses to run if it isn't, so only template editors can approve rules. The rules pages themselves aren't protected: anyone can edit them, but an edit does nothing until a template editor reviews it and approves the new revision here. If you can't edit this page, ask on its talk page with {{tlx|edit template-protected}}, and a template editor will make the change.
 
+== Rules shared by many templates ==
+A template whose [[Module:Check for unknown parameters]] call has <code>mapframe_args=y</code> or <code>pushpin_map_args=y</code> accepts a whole list of map parameters. When that list changes, the rules go on one shared page, such as [[User:ParamBot/Rules/Shared/Mapframe]], rather than on every template's page. The caption names the setting instead of a template:
+
+<syntaxhighlight lang="wikitext">
+{| class="wikitable"
+|+ Templates using {{para|mapframe_args}}
+! Old parameter !! New parameter
+|-
+| {{para|mapframe-width}} || {{para|mapframe_width}}
+|-
+| {{para|mapframe-zoom}} || {{para|mapframe_zoom}}
+|}
+</syntaxhighlight>
+
+* The page's name starts with <code>Shared/</code>. List it on this page like any other, for example <code><nowiki>* {{User:ParamBot/LinkRule|Shared/Mapframe|revision}}</nowiki></code>.
+* The bot uses the rules for every template with that setting, for wrappers it has rules for that pass their parameters on to one, and for templates that have the setting but no rules page. The report lists those.
+* If a template's own page has a rule for the same old name, that rule is used instead.
+* To keep a template out, list its rules page under <code>== Inactive ==</code>.
+* Put all of the rules for a setting on one page. If there are two, the bot uses neither.
+
 == Adding a template ==
 # Create the page <code>User:ParamBot/Rules/''Template name''</code>, named exactly after the template, without "Template:". For example: [[User:ParamBot/Rules/Infobox settlement]].
 # Copy the example table below onto it. In the caption line (the one starting <code>|+</code>), change the template's name to yours.

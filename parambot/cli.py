@@ -89,7 +89,8 @@ def _build_parser() -> argparse.ArgumentParser:
                         help='default: [pages] rules in parambot.toml, else User:<bot-user>/Rules')
     parser.add_argument('--rules-file', action='append', default=[],
                         help='read rules from this local file instead of the wiki; repeatable. '
-                             'A directory means every .mediawiki file in it')
+                             'A directory means every .mediawiki file in it, and in its '
+                             'Shared directory')
     parser.add_argument('-v', '--verbose', action='store_true')
     sub = parser.add_subparsers(dest='command', required=True)
 

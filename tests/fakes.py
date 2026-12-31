@@ -176,6 +176,7 @@ class FakeWiki:
         self.polled = []         # categories whose size was asked for
         self.loaded_titles = []  # titles passed to load_titles()
         self.fail_polling = None
+        self.flagged = []        # what a search for a setting finds, or an error
 
     def add(self, *pages):
         for page in pages:
@@ -249,6 +250,12 @@ class FakeWiki:
                 if revision.user == user and when >= since:
                     found[page.title()] = max(when, found.get(page.title(), when))
         return found
+
+    def templates_with_setting(self, setting):
+        self.requests['templates_with_setting'] += 1
+        if isinstance(self.flagged, Exception):
+            raise self.flagged
+        return list(self.flagged)
 
     def redirects(self, titles, ns):
         self.requests['redirects'] += 1

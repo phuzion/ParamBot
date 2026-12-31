@@ -141,11 +141,11 @@ class ParamBot:
         and category, without looking at any articles."""
         self.report.setup.extend(self._check_pages())
         try:
-            rulesets = self._rulesets()
+            rulesets, config = self._rulesets()
         except StopRun as stop:
             self.report.setup.append(str(stop))
             return self.report
-        prepared = prepare(self.wiki, rulesets, self.report)
+        prepared = self._prepare(rulesets, config)
         self._category_sizes(_by_category(prepared.ready), prepared.wrong_category)
         return self.report
 
@@ -262,13 +262,14 @@ class ParamBot:
         self.report.setup.extend(problems)
 
     def _run(self) -> None:
-        rulesets = self._rulesets()
-        log.info('%d rule sets (%d inactive), %d rules', len(rulesets),
-                 sum(not ruleset.active for ruleset in rulesets), sum(map(len, rulesets)))
+        rulesets, config = self._rulesets()
+        every = [*rulesets, *config.shared]
+        log.info('%d rule sets (%d inactive), %d rules', len(every),
+                 sum(not ruleset.active for ruleset in every), sum(map(len, every)))
 
         # Check every rule set on every run, inactive ones included, so
         # mistakes reach the report before an article ever needs the rule.
-        prepared = prepare(self.wiki, rulesets, self.report)
+        prepared = self._prepare(rulesets, config)
         active = [target for target in prepared.ready if target.rules.active]
         if self.options.pages:
             candidates = {}
@@ -365,29 +366,38 @@ class ParamBot:
         self.report.notes.extend(check.notes)
         return check.problems
 
-    def _rulesets(self) -> list[RuleSet]:
-        """The rule sets to check, active and inactive, with the rules pages'
-        problems put on the report."""
+    def _prepare(self, rulesets: list[RuleSet], config: Config) -> Prepared:
+        wanted = {normalize_template_name(t) for t in self.options.templates}
+        listed = {template_for(title, self.options.rules_page) for title in config.pages}
+        return prepare(self.wiki, rulesets, self.report, config.shared, listed=listed,
+                       only=wanted or None)
+
+    def _rulesets(self) -> tuple[list[RuleSet], Config]:
+        """The rule sets to check, active and inactive, and everything
+        that was read, shared rules included, with the rules pages' problems
+        put on the report."""
         config = self._load_config()
         self.report.links.rules_pages = {
             template_for(title, self.options.rules_page): title
             for title in (*config.pages, *config.unlisted)}
         self.report.problems.extend(config.problems)
         self.report.notes.extend(config.notes)
-        if not config.rulesets:
+        if not (config.rulesets or config.shared):
             self.report.problems.append(msg.no_rules(self.options.rules_source))
         rulesets = list(config.rulesets.values())
         # All of them, for the report's top line, even if this run uses some.
-        self.report.rules_pages_active = sum(ruleset.active for ruleset in rulesets)
-        self.report.rules_pages_inactive = len(rulesets) - self.report.rules_pages_active
-        self.report.rules = sum(map(len, rulesets))
+        every = [*rulesets, *config.shared]
+        self.report.rules_pages_active = sum(ruleset.active for ruleset in every)
+        self.report.rules_pages_inactive = len(every) - self.report.rules_pages_active
+        self.report.rules = sum(map(len, every))
         if self.options.templates:
             wanted = {normalize_template_name(t) for t in self.options.templates}
             rulesets = [ruleset for ruleset in rulesets if ruleset.template in wanted]
-        inactive = [ruleset.template for ruleset in rulesets if not ruleset.active]
+        inactive = [ruleset.template for ruleset in (*rulesets, *config.shared)
+                    if not ruleset.active]
         if inactive:
             self.report.notes.append(msg.inactive_rules(inactive))
-        return rulesets
+        return rulesets, config
 
     def _load_config(self) -> Config:
         if self.options.rules_files:
@@ -493,7 +503,7 @@ class ParamBot:
                 log.info('%s: nothing to fix', title)
             return
         reason = self._not_editable(page)
-        summary = edit_summary(result, self._rules_link(result, targets), self.options.faq_page,
+        summary = edit_summary(result, self._rules_link(result), self.options.faq_page,
                                self.options.brfa_page if self.options.in_trial else None)
         if reason:
             self._skip(title, reason)
@@ -510,12 +520,11 @@ class ParamBot:
             return False
         return (_clock() - self._started) / 3600 >= hours
 
-    def _rules_link(self, result: FixResult, targets: list[TemplateRules]) -> str:
+    def _rules_link(self, result: FixResult) -> str:
         """What an edit summary links to: the approved revision of the rules
         page that made the changes, so readers see exactly the rules used, or
         the index if they came from more than one page."""
-        used = set(result.templates())
-        revisions = {target.rules.revision for target in targets if target.template in used}
+        revisions = {change.revision for change in result.changes}
         revision = revisions.pop() if len(revisions) == 1 else None
         return f'Special:Permalink/{revision}' if revision else self.options.rules_page
 

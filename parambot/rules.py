@@ -50,6 +50,7 @@ from mwparserfromhell.wikicode import Wikicode
 
 from . import messages as msg
 from .luapattern import LuaPattern
+from .templatescan import MAP_SETTINGS
 from .wikitable import Row, Table, cell_text, tables_in
 from .wikitext import (
     default_unknown_category,
@@ -58,7 +59,7 @@ from .wikitext import (
     strip_comments,
 )
 
-__all__ = ['Rule', 'Match', 'RuleSet', 'Config', 'parse_config']
+__all__ = ['Rule', 'Match', 'RuleSet', 'Config', 'parse_config', 'parse_shared']
 
 AWB_TEMPLATE = msg.AWB_TEMPLATE
 NUMBER = '#'                 # stands for no number or any number
@@ -124,6 +125,9 @@ class RuleSet:
     page: str = ''                       # the page the rules are on; '' for a local file
     revision: int | None = None          # the approved revision of that page
     active: bool = True                  # inactive rules are checked, but never used
+    # For shared rules, whose template is their page's name, such as
+    # Shared/Mapframe: the setting of the templates they're for.
+    setting: str = ''
     renames: dict[str, Rule] = field(default_factory=dict)   # by old name
     removes: dict[str, Rule] = field(default_factory=dict)   # by name
     patterns: list[Rule] = field(default_factory=list)       # names with "#", in order
@@ -200,6 +204,7 @@ class Config:
     notes: list[str] = field(default_factory=list)
     pages: list[str] = field(default_factory=list)   # the rules pages the index names
     unlisted: list[str] = field(default_factory=list)   # rules pages it doesn't name
+    shared: list[RuleSet] = field(default_factory=list)   # rules for many templates
 
 
 def parse_config(text: str, template: str | None = None) -> Config:
@@ -216,6 +221,30 @@ def parse_config(text: str, template: str | None = None) -> Config:
             _read_one_line_rule(call, config, page_template)
     for ruleset in config.rulesets.values():
         _resolve_chains(ruleset, config.problems)
+    return config
+
+
+def parse_shared(text: str, name: str) -> Config:
+    """The rules on a shared rules page called name, such as
+    "Shared/Mapframe".  Its tables are like any other's, except that their
+    captions name a setting of Module:Check for unknown parameters rather
+    than a template:
+
+        |+ Templates using {{para|mapframe_args}}
+
+    The rules are for every template whose check uses that setting."""
+    config = parse_config(text, name)
+    ruleset = config.rulesets.pop(normalize_template_name(name), None)
+    if ruleset is None:
+        return config
+    settings = {setting for table in tables_in(mwparserfromhell.parse(text))
+                if table.caption is not None for setting in _para_names(table.caption)}
+    if len(settings) == 1 and settings <= set(MAP_SETTINGS):
+        ruleset.setting = settings.pop()
+        config.shared.append(ruleset)
+    else:
+        config.problems.append(msg.shared_without_setting(name, sorted(settings),
+                                                          list(MAP_SETTINGS)))
     return config
 
 
@@ -388,9 +417,7 @@ def _cell_names(cell: Tag | None) -> list[str]:
     <code>s, else all of its text."""
     if cell is None:
         return []
-    names = [strip_comments(t.get('1').value).strip()
-             for t in cell.contents.filter_templates(recursive=False)
-             if normalize_template_name(t.name) == 'Para' and t.has('1')]
+    names = _para_names(cell.contents)
     if not any(names):
         names = [tag.contents.strip_code().strip()
                  for tag in cell.contents.filter_tags(recursive=False)
@@ -398,6 +425,13 @@ def _cell_names(cell: Tag | None) -> list[str]:
     if not any(names):
         names = [cell_text(cell)]
     return [name for name in names if name]
+
+
+def _para_names(code: Wikicode) -> list[str]:
+    """The names in code's {{para}}s."""
+    return [strip_comments(t.get('1').value).strip()
+            for t in code.filter_templates(recursive=False)
+            if normalize_template_name(t.name) == 'Para' and t.has('1')]
 
 
 def _is_remove(cell: Tag | None) -> bool:

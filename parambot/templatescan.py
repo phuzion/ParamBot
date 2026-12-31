@@ -59,7 +59,8 @@ class KnownParams:
     unknown parameters.  ``unsure`` are names whose fate the bot can't
     tell: see WrappedParams.  ``unread_settings`` are settings such as
     ``mapframe_args`` whose names the bot couldn't get from the module, so it
-    can't tell what the template accepts."""
+    can't tell what the template accepts.  ``settings`` are all of those
+    settings the check uses, which say what shared rules apply to it."""
 
     def __init__(self, names: Iterable[str] = (), patterns: Iterable[LuaPattern] = (),
                  unknown_text: str | None = None,
@@ -70,6 +71,7 @@ class KnownParams:
         self.extras = dict(extras or {})
         self.unsure: frozenset[str] = frozenset()
         self.unread_settings: frozenset[str] = frozenset()
+        self.settings: frozenset[str] = frozenset()
 
     def __repr__(self) -> str:
         return (f'KnownParams({len(self.names)} names, {len(self.patterns)} patterns, '
@@ -159,6 +161,7 @@ class WrappedParams(KnownParams):
         self.unsure = inner.unsure | {name for name in wrapper.sometimes_keeps
                                       if name not in inner}
         self.unread_settings = inner.unread_settings
+        self.settings = inner.settings
 
     def __repr__(self) -> str:
         return f'WrappedParams({self.wrapper.template!r}, {self.inner!r})'
@@ -336,6 +339,7 @@ def known_params(source: str, map_names: Mapping[str, frozenset[str]] | None = N
                 except LuaPatternError:
                     return None  # a pattern we can't read might cover anything
             elif key in MAP_SETTINGS and value:
+                known.settings |= {key}
                 if map_names is None or key not in map_names:
                     known.unread_settings |= {key}
                     continue

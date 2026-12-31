@@ -164,6 +164,25 @@ class Wiki:
             params.update(data['continue'])
         return found
 
+    def templates_with_setting(self, setting: str) -> list[str]:
+        """The titles of the templates whose wikitext sets setting, such as
+        mapframe_args=y, by searching for it: one request per 500 of them
+        (5,000 for bots).  The search index can be a little behind, and it
+        can match a comment, so the caller must check each template.
+        Without subpages, such as sandboxes."""
+        found: list[str] = []
+        params: dict[str, Any] = {
+            'action': 'query', 'list': 'search', 'srnamespace': 10, 'srlimit': 'max',
+            'srprop': '', 'srinfo': '', 'formatversion': 2,
+            'srsearch': f'insource:"{setting}" insource:/{setting} *= *[^ |}}]/'}
+        while True:
+            data = self.site.simple_request(**params).submit()
+            found += [page['title'] for page in data['query']['search']
+                      if '/' not in page['title']]
+            if 'continue' not in data:
+                return sorted(found)
+            params.update(data['continue'])
+
     def redirects(self, titles: list[str], ns: int) -> dict[str, list[str]]:
         """{title: the titles in namespace ns that redirect to it}, for
         BATCH titles a request rather than one each."""

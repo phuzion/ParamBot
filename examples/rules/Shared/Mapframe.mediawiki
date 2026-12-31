@@ -1,0 +1,92 @@
+These rules are for every template with <code>mapframe_args=y</code> in its [[Module:Check for unknown parameters]] call, and for wrappers of those templates. A template's own rules win over them. See [[Template talk:Infobox mapframe#Mixed parameter style]].
+
+{| class="wikitable"
+|+ Templates using {{para|mapframe_args}}
+! Old parameter !! New parameter
+|-
+| {{para|mapframe-area_km2}} || {{para|mapframe_area_km2}}
+|-
+| {{para|mapframe-area_mi2}} || {{para|mapframe_area_mi2}}
+|-
+| {{para|mapframe-caption}} || {{para|mapframe_caption}}
+|-
+| {{para|mapframe-coord}} || {{para|mapframe_coord}}
+|-
+| {{para|mapframe-coordinates}} || {{para|mapframe_coordinates}}
+|-
+| {{para|mapframe-custom}} || {{para|mapframe_custom}}
+|-
+| {{para|mapframe-frame-coord}} || {{para|mapframe_frame_coord}}
+|-
+| {{para|mapframe-frame-coordinates}} || {{para|mapframe_frame_coordinates}}
+|-
+| {{para|mapframe-frame-height}} || {{para|mapframe_frame_height}}
+|-
+| {{para|mapframe-frame-width}} || {{para|mapframe_frame_width}}
+|-
+| {{para|mapframe-geomask}} || {{para|mapframe_geomask}}
+|-
+| {{para|mapframe-geomask-fill}} || {{para|mapframe_geomask_fill}}
+|-
+| {{para|mapframe-geomask-fill-opacity}} || {{para|mapframe_geomask_fill_opacity}}
+|-
+| {{para|mapframe-geomask-stroke-color}} || {{para|mapframe_geomask_stroke_color}}
+|-
+| {{para|mapframe-geomask-stroke-colour}} || {{para|mapframe_geomask_stroke_colour}}
+|-
+| {{para|mapframe-geomask-stroke-width}} || {{para|mapframe_geomask_stroke_width}}
+|-
+| {{para|mapframe-height}} || {{para|mapframe_height}}
+|-
+| {{para|mapframe-id}} || {{para|mapframe_id}}
+|-
+| {{para|mapframe-length_km}} || {{para|mapframe_length_km}}
+|-
+| {{para|mapframe-length_mi}} || {{para|mapframe_length_mi}}
+|-
+| {{para|mapframe-line}} || {{para|mapframe_line}}
+|-
+| {{para|mapframe-line-stroke-color}} || {{para|mapframe_line_stroke_color}}
+|-
+| {{para|mapframe-line-stroke-colour}} || {{para|mapframe_line_stroke_colour}}
+|-
+| {{para|mapframe-line-stroke-width}} || {{para|mapframe_line_stroke_width}}
+|-
+| {{para|mapframe-marker}} || {{para|mapframe_marker}}
+|-
+| {{para|mapframe-marker-color}} || {{para|mapframe_marker_color}}
+|-
+| {{para|mapframe-marker-colour}} || {{para|mapframe_marker_colour}}
+|-
+| {{para|mapframe-point}} || {{para|mapframe_point}}
+|-
+| {{para|mapframe-population}} || {{para|mapframe_population}}
+|-
+| {{para|mapframe-shape}} || {{para|mapframe_shape}}
+|-
+| {{para|mapframe-shape-fill}} || {{para|mapframe_shape_fill}}
+|-
+| {{para|mapframe-shape-fill-opacity}} || {{para|mapframe_shape_fill_opacity}}
+|-
+| {{para|mapframe-shape-stroke-color}} || {{para|mapframe_shape_stroke_color}}
+|-
+| {{para|mapframe-shape-stroke-colour}} || {{para|mapframe_shape_stroke_colour}}
+|-
+| {{para|mapframe-shape-stroke-width}} || {{para|mapframe_shape_stroke_width}}
+|-
+| {{para|mapframe-stroke-color}} || {{para|mapframe_stroke_color}}
+|-
+| {{para|mapframe-stroke-colour}} || {{para|mapframe_stroke_colour}}
+|-
+| {{para|mapframe-stroke-width}} || {{para|mapframe_stroke_width}}
+|-
+| {{para|mapframe-switcher}} || {{para|mapframe_switcher}}
+|-
+| {{para|mapframe-type}} || {{para|mapframe_type}}
+|-
+| {{para|mapframe-width}} || {{para|mapframe_width}}
+|-
+| {{para|mapframe-wikidata}} || {{para|mapframe_wikidata}}
+|-
+| {{para|mapframe-zoom}} || {{para|mapframe_zoom}}
+|}

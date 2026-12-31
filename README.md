@@ -221,6 +221,34 @@ link to the approved version, the current page, the changes since approval
 and the template. The bot reads the list's wikitext, not what LinkRule
 shows, so LinkRule doesn't need protecting.
 
+**Shared rules.** Rules that many templates need go on one page under
+`Shared/`, listed and approved like any other. Its caption names a setting of
+`Module:Check for unknown parameters`, `mapframe_args` or `pushpin_map_args`,
+instead of a template:
+
+```wikitext
+{| class="wikitable"
+|+ Templates using {{para|mapframe_args}}
+! Old parameter !! New parameter
+|-
+| {{para|mapframe-width}} || {{para|mapframe_width}}
+|-
+| {{para|mapframe-zoom}} || {{para|mapframe_zoom}}
+|}
+```
+
+They apply to every template whose check has that setting: ones with rules
+pages, wrappers with rules pages that pass their parameters on to one, and
+ones with no rules page, which the bot finds with a search on each run and
+names on the report. A template's own rule for a name wins, and a template
+listed under *Inactive* is left out. The report says what's wrong with shared
+rules once, not for each template. See
+[`examples/rules/Shared/Mapframe.mediawiki`](examples/rules/Shared/Mapframe.mediawiki).
+
+The bot reads the settings' names from the module's `mapframe_params` and
+`pushpin_map_params` lists only, so a rule there starts working when its old
+name leaves the list.
+
 Each template's rules are an ordinary wikitable, so its page reads on the
 wiki as exactly what the bot will do:
 
@@ -356,7 +384,7 @@ Options that apply to every command go before the command name, for example
 | `--config FILE` | `parambot.toml` next to `user-config.py` | The [settings](#settings) file. |
 | `--bot-user NAME` | the account in `user-config.py`, else `ParamBot` | Account name. Also sets the default names of the bot's pages, under `User:NAME/`. |
 | `--rules-page TITLE` | `[pages] rules`, else `User:<bot-user>/Rules` | The page listing the rules pages. |
-| `--rules-file PATH` | | Read the rules from a local file instead, as if each file were an active rules page. A directory means every `.mediawiki` file in it. Can be repeated. |
+| `--rules-file PATH` | | Read the rules from a local file instead, as if each file were an active rules page. A directory means every `.mediawiki` file in it, and shared rules in its `Shared` directory. Can be repeated. |
 | `--lang`, `--family` | `en`, `wikipedia` | Wiki to work on. Not taken from `user-config.py`, where a missing `mylang` makes Pywikibot quietly pick test.wikipedia. |
 | `-v` | | Verbose logging. |
 

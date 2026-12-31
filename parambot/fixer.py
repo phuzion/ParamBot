@@ -14,7 +14,7 @@ from mwparserfromhell.nodes import Template
 from mwparserfromhell.nodes.extras import Parameter
 
 from . import messages as msg
-from .rules import MERGE, REMOVE, Rule, RuleSet
+from .rules import MERGE, REMOVE, Match, Rule, RuleSet
 from .templatescan import KnownParams
 from .wikitext import is_blank, normalize_template_name, param_name, same_value, split_ws
 
@@ -36,6 +36,7 @@ class TemplateRules:
     rules: RuleSet
     names: frozenset[str]              # the template's name and its redirects
     known: KnownParams | None = None   # the parameters it accepts; None if not checked
+    shared: tuple[RuleSet, ...] = ()   # the active shared rules that apply to it
 
     @classmethod
     def unchecked(cls, rules: RuleSet) -> 'TemplateRules':
@@ -46,6 +47,23 @@ class TemplateRules:
     @property
     def template(self) -> str:
         return self.rules.template
+
+    def lookup(self, name: str) -> tuple[Match, RuleSet] | None:
+        """The rule for a parameter name, if there is one, and the rules it's
+        from.  The template's own rules win over shared ones, even if its
+        own rows for the name disagree, and so aren't used."""
+        match = self.rules.lookup(name)
+        if match is not None:
+            return match, self.rules
+        if name in self.rules.ignored:
+            return None
+        found = [(match, shared) for shared in self.shared
+                 if (match := shared.lookup(name)) is not None]
+        if not found:
+            return None
+        first, source = found[0]
+        others = tuple(m.rule for m, _ in found[1:] if m.target != first.target)
+        return Match(first.rule, first.target, first.others + others), source
 
     def still_accepts(self, name: str) -> bool:
         """True if the template is known to accept name."""
@@ -65,6 +83,8 @@ class Change:
     # False when the edit would not change what the page displays or which
     # tracking categories it is in (the old parameter was empty).
     substantive: bool
+    # The approved revision of the rules page the rule is on, if it's on one.
+    revision: int | None = None
 
     def describe(self) -> str:
         if self.action in (RENAMED, FILLED):
@@ -125,6 +145,7 @@ class _CallFixer:
         self.call = call
         self.target = target
         self.result = result
+        self.revision: int | None = None   # of the rules page being applied
         # Name widths whose = signs line up because names of different
         # lengths were padded to reach them.
         padded: dict[int, set[int]] = defaultdict(set)
@@ -140,13 +161,16 @@ class _CallFixer:
 
     def _fix_param(self, param: Parameter) -> None:
         name = param_name(param)
-        match = self.target.rules.lookup(name)
-        if match is None or self.target.still_accepts(name):
+        found = self.target.lookup(name)
+        if found is None or self.target.still_accepts(name):
             return  # no rule, or the template still accepts it, so nothing is broken
+        match, source = found
+        self.revision = source.revision
         if match.others:
-            # Rules with "#" that disagree about this name: don't guess.
-            rules = [rule.describe() for rule in (match.rule, *match.others)]
-            self._issue(name, None, msg.several_rules_match(rules))
+            # Rules that disagree about this name: don't guess.
+            rules = (match.rule, *match.others)
+            self._issue(name, None, msg.several_rules_match(
+                [rule.describe() for rule in rules], all(rule.pattern for rule in rules)))
         elif '<!--' in str(param.name):
             self._issue(name, match.target, msg.name_has_comment())
         elif match.rule.kind == REMOVE:
@@ -195,7 +219,8 @@ class _CallFixer:
             self._issue(name, new, msg.both_set(name, new))
 
     def _change(self, old: str, new: str | None, action: str, substantive: bool) -> None:
-        self.result.changes.append(Change(self.target.template, old, new, action, substantive))
+        self.result.changes.append(Change(
+            self.target.template, old, new, action, substantive, self.revision))
 
     def _issue(self, param: str, target: str | None, reason: str) -> None:
         self.result.issues.append(Issue(self.target.template, param, target, reason))

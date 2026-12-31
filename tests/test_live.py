@@ -57,8 +57,16 @@ def test_the_modules_map_parameters_can_be_read(wiki):
     # mapframe_args or pushpin_map_args, until map_params is updated.
     names = module_map_params(wiki)
     assert names is not None
-    assert {'mapframe-zoom', 'coordinates'} <= names['mapframe_args']
+    # mapframe-zoom until Template talk:Infobox mapframe's switch is done.
+    assert names['mapframe_args'] & {'mapframe-zoom', 'mapframe_zoom'}
+    assert 'coordinates' in names['mapframe_args']
     assert {'pushpin_map', 'coordinates'} <= names['pushpin_map_args']
+
+
+def test_templates_using_mapframe_args_are_found(wiki):
+    found = wiki.templates_with_setting('mapframe_args')
+    assert len(found) > 50 and 'Template:Infobox building' in found
+    assert not any('/' in title for title in found)
 
 
 def test_the_rules_pages_are_found(wiki):

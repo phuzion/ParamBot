@@ -9,18 +9,23 @@ TemplateRules, which is what the fixer applies.
 
 Inactive rule sets are checked the same way; the caller decides not to use
 them.
+
+Shared rules are for every template whose unknown-parameter check uses a
+setting such as mapframe_args=y, directly or through a template it wraps.
+They're matched to templates here, where the settings are known.
 """
 
+import dataclasses
 import itertools
 import logging
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from dataclasses import dataclass, field
 
 from . import messages as msg
 from .fixer import TemplateRules
 from .report import Report
-from .rules import NUMBER, REAL_HASH_ENTITY, RuleSet
+from .rules import NUMBER, REAL_HASH_ENTITY, Rule, RuleSet
 from .templatescan import (
     UNKNOWN_CHECK_MODULE,
     KnownParams,
@@ -32,7 +37,7 @@ from .templatescan import (
     wrapper_call,
 )
 from .wiki import Wiki, WikiPage
-from .wikitext import normalize_template_name
+from .wikitext import default_unknown_category, normalize_template_name
 
 log = logging.getLogger('parambot')
 
@@ -60,8 +65,114 @@ class _Found:
     known: KnownParams
 
 
-def prepare(wiki: Wiki, rulesets: Iterable[RuleSet], report: Report) -> Prepared:
-    rulesets = list(rulesets)
+def prepare(wiki: Wiki, rulesets: Iterable[RuleSet], report: Report,
+            shared: Iterable[RuleSet] = (), *, listed: Collection[str] = (),
+            only: Collection[str] | None = None) -> Prepared:
+    """Check rule sets against their templates, and make them ready to use,
+    with the active shared rules that apply to each.  Those are also used for
+    templates with no rules page, which are searched for: not the ones in
+    listed, whose rules page may be broken or not approved yet, and, if only
+    is given, just the ones in it."""
+    rulesets, shared = list(rulesets), list(shared)
+    prepared = _prepare_listed(wiki, rulesets, shared, report)
+    in_use = [ruleset for ruleset in shared if ruleset.active]
+    if in_use:
+        taken = {ruleset.template for ruleset in rulesets} | set(listed)
+        taken |= set(prepared.redirected.values())
+        _add_shared_only(wiki, in_use, prepared, report, taken, only)
+    for ruleset in shared:
+        _check_shared(ruleset, prepared.ready, report)
+    return prepared
+
+
+def _add_shared_only(wiki: Wiki, shared: list[RuleSet], prepared: Prepared, report: Report,
+                     taken: set[str], only: Collection[str] | None) -> None:
+    """Add the templates that shared rules apply to but that have no rules
+    page, with no rules of their own."""
+    names: set[str] = set()
+    for ruleset in shared:
+        try:
+            titles = wiki.templates_with_setting(ruleset.setting)
+        except Exception as error:
+            log.warning('Could not search for templates using %s: %s', ruleset.setting, error)
+            report.notes.append(msg.shared_search_failed(ruleset.setting))
+            continue
+        names |= {normalize_template_name(title) for title in titles}
+    names -= taken
+    if only is not None:
+        names &= set(only)
+    if not names:
+        return
+    # Their own problems, such as a parameter list the bot can't read, aren't
+    # for the report: nobody has asked for rules for them.
+    unreported = Report()
+    rulesets = [RuleSet(name, default_unknown_category(name)) for name in sorted(names)]
+    found = _prepare_listed(wiki, rulesets, shared, unreported, own_category=False)
+    added = [target for target in found.ready if target.shared]
+    for ruleset in shared:
+        its_own = [target.template for target in added if ruleset in target.shared]
+        if its_own:
+            report.notes.append(msg.shared_only(ruleset.template, its_own))
+    prepared.ready += added
+    # A category that doesn't exist isn't worth a note, either.
+    prepared.wrong_category |= {target.template for target in added}
+
+
+def _check_shared(shared: RuleSet, ready: list[TemplateRules], report: Report) -> None:
+    """Report what's wrong with shared rules, once, rather than for each of
+    the templates they're for."""
+    targets = [target for target in ready
+               if target.rules.active and target.known is not None
+               and shared.setting in target.known.settings]
+    if not targets:
+        report.notes.append(msg.shared_unused(shared.template, shared.setting))
+        return
+    waiting_rules: set[str] = set()
+    waiting: list[str] = []
+    refused: dict[str, list[str]] = {}   # {old name: templates that don't accept the new one}
+    for target in targets:
+        known = target.known
+        assert known is not None
+        accepted = {name for name in (*shared.renames, *shared.removes) if name in known}
+        listed = known.listed() if shared.patterns else set()
+        accepted |= {rule.old for rule in shared.patterns
+                     if _covered(rule, shared, known, listed)}
+        if accepted:
+            waiting_rules |= accepted
+            waiting.append(target.template)
+        for rule in shared.renames.values():
+            # While a template accepts the old name, it may well not accept
+            # the new one yet.
+            if rule.new is not None and rule.old not in known and rule.new not in known:
+                refused.setdefault(rule.old, []).append(target.template)
+    if waiting:
+        report.notes.append(msg.shared_waiting(shared.template, len(waiting_rules),
+                                               waiting, len(targets)))
+    for old, templates in refused.items():
+        new = shared.renames[old].new
+        assert new is not None
+        report.problems.append(
+            msg.shared_target_not_accepted(shared.template, old, new, templates))
+
+
+def _covered(rule: Rule, ruleset: RuleSet, known: KnownParams, listed: set[str]) -> list[str]:
+    """The names a "#" rule covers that the template still accepts, such as
+    nationalcaps1 to nationalcaps7 for nationalcaps#.  Names with an exact
+    rule of their own are that rule's.  Names the template accepts through its
+    own patterns, such as national_?years[1-9], can't be listed, so the
+    numbers a rule's "#" can stand for are tried as well."""
+    assert rule.pattern is not None
+    candidates = {name for name in listed if rule.pattern.fullmatch(name)}
+    candidates |= set(_numbered(rule.old))
+    return sorted((name for name in candidates if name in known
+                   and name not in ruleset.renames and name not in ruleset.removes),
+                  key=_natural)
+
+
+def _prepare_listed(wiki: Wiki, rulesets: list[RuleSet], shared: list[RuleSet], report: Report,
+                    *, own_category: bool = True) -> Prepared:
+    """prepare, for rule sets that each name their template.  Without
+    own_category, each watches whichever category its template uses."""
     pages = [wiki.page(ruleset.template, ns=TEMPLATE_NAMESPACE) for ruleset in rulesets]
     loaded = {page.title(): page for page in wiki.load(pages)}
     prepared = Prepared()
@@ -94,8 +205,12 @@ def prepare(wiki: Wiki, rulesets: Iterable[RuleSet], report: Report) -> Prepared
                                TEMPLATE_NAMESPACE)
     categories = template_categories(wiki, [f.known for f in found])
     for f, found_categories in zip(found, categories, strict=True):
+        if not own_category and found_categories:
+            f.ruleset.category = found_categories[0]
         f.names |= {normalize_template_name(title) for title in redirects.get(f.page.title(), ())}
-        prepared.ready.append(_check(f, found_categories, report, prepared))
+        prepared.ready.append(dataclasses.replace(
+            _check(f, found_categories, report, prepared),
+            shared=tuple(s for s in shared if s.active and s.setting in f.known.settings)))
     prepared.ready = _one_per_template(prepared.ready, prepared.redirected, report)
     return prepared
 
@@ -138,21 +253,12 @@ def _check(found: _Found, categories: list[str] | None, report: Report,
             else:
                 waiting.append(name)
                 waiting_rules += 1
-    # A "#" rule waits for each name it covers that the template still
-    # accepts, such as nationalcaps1 to nationalcaps7 for nationalcaps#.
-    # Names with an exact rule of their own are that rule's.
-    # Names the template accepts through its own patterns, such as
-    # national_?years[1-9], can't be listed, so the numbers a rule's "#" can
-    # stand for are tried as well.
+    # A "#" rule waits for each name it covers that the template still accepts.
     listed = known.listed() if ruleset.patterns else set()
     waiting_shown: list[str | tuple[str, str]] = list(waiting)
     for rule in ruleset.patterns:
-        assert rule.pattern is not None
-        candidates = {name for name in listed if rule.pattern.fullmatch(name)}
-        candidates |= set(_numbered(rule.old))
-        covered = sorted((name for name in candidates if name in known
-                          and name not in ruleset.renames and name not in ruleset.removes
-                          and not known.added_by(name)), key=_natural)
+        covered = [name for name in _covered(rule, ruleset, known, listed)
+                   if not known.added_by(name)]
         if covered:
             waiting += covered
             waiting_shown += _runs(covered)
