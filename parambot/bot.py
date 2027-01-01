@@ -20,6 +20,7 @@ from .prepare import Prepared, prepare
 from .report import Links, Report
 from .rules import Config, RuleSet
 from .rulespages import read_rules_files, read_rules_pages, template_for
+from .updates import new_code
 from .wiki import Wiki, WikiPage
 from .wikitext import normalize_template_name, normalize_title, strip_comments
 
@@ -87,6 +88,7 @@ class ParamBot:
         self.report.started = _now()
         self._start_trial()
         self._preflight()
+        self._check_for_new_code()
         # From here on, a run that saves the report adds a line to the
         # history page, however it ends.
         self._history = self.options.saves_report
@@ -148,6 +150,13 @@ class ParamBot:
         prepared = self._prepare(rulesets, config)
         self._category_sizes(_by_category(prepared.ready), prepared.wrong_category)
         return self.report
+
+    def _check_for_new_code(self) -> None:
+        """Put a notice on the report if there's newer code to deploy.  The
+        run carries on with the code it has: deploying is up to the operators."""
+        if found := new_code():
+            self.report.new_code = msg.new_code(*found)
+            log.warning('%s', msg.plain(self.report.new_code))
 
     def _start_trial(self) -> None:
         """In a BRFA trial, find out how many of its edits have been made.

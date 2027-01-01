@@ -78,6 +78,17 @@ def test_the_report_starts_with_the_header():
     assert text.startswith('{{User:ExampleBot/Header}}\n<!-- This page is rewritten')
 
 
+def test_new_code_is_a_notice_above_the_stats_line():
+    text = Report(header='H', new_code=msg.new_code('main', 'b678455', '24cef13')).render(live=True)
+    lines = text.splitlines()
+    assert lines[2:4] == [
+        "'''Bot operators:''' There is new code to deploy. This run used commit "
+        '<code><nowiki>24cef13</nowiki></code>, but <code><nowiki>main</nowiki></code> is now '
+        'at <code><nowiki>b678455</nowiki></code>.', '']
+    assert lines[4].startswith('Last run: ')
+    assert 'Bot operators' not in Report().render(live=True)
+
+
 def test_the_report_ends_with_the_commit():
     text = Report(commit='24cef13').render(live=True)
     assert text.endswith("== Rules page problems ==\n: ''None''\n<!-- ParamBot 24cef13 -->")

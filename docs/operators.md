@@ -62,8 +62,8 @@ Each run:
    the templates' unknown-parameter categories;
 4. fixes the pages it finds, or, reporting only, works out the fixes and
    writes them to `out/`;
-5. saves User:ParamBot/Report, every run. Its first line says when the run
-   started and ended and how long it took, and its last line names the
+5. saves User:ParamBot/Report, every run. Its "Last run" line says when the
+   run started and ended and how long it took, and its last line names the
    commit, such as `<!-- ParamBot 3457b05 -->`. So the report's history is a
    log of the runs;
 6. adds a line to the top of User:ParamBot/ReportHistory, however the run
@@ -143,6 +143,14 @@ That's all: the next run uses the new code. If `pyproject.toml`'s
 dependencies changed, also [rebuild the venv](#rebuild-the-venv). If the
 command, image or schedule in `deploy/jobs.yaml` changed, reload it with
 `toolforge jobs load deploy/jobs.yaml`.
+
+When there's new code to deploy, User:ParamBot/Report says so at the top, and
+so does the log. Each run asks GitHub which commit the checked-out branch is
+at, and compares it with the one it's running. It never pulls: that's up to
+you. Any difference counts, so the notice also shows after you go back to an
+older commit on purpose, or commit here without pushing. If the check fails,
+the run carries on, and only the log says so (`Could not check for new code`).
+The check needs the `origin` remote to be an `https://` URL.
 
 ### Check the bot's pages and the rules
 

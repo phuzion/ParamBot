@@ -40,6 +40,7 @@ from parambot.fixer import TemplateRules, fix_wikitext
 from parambot.messages import plain
 from parambot.options import Options
 from parambot.rules import parse_config
+from parambot.updates import NewCode
 
 FIXED_TEXT = '{{Infobox officeholder\n| term_start = 2020\n}}'
 PERSON_CATEGORY = 'Category:Pages using infobox person with unknown parameters'
@@ -431,6 +432,17 @@ def test_the_report_says_which_commit_of_the_bot_wrote_it(tmp_path, monkeypatch)
     ParamBot(wiki, opts).run()
     [saved] = wiki.page(opts.report_page).saved
     assert saved.endswith('\n<!-- ParamBot 24cef13 -->')
+
+
+@pytest.mark.parametrize('mode', [{'live': True}, {'report_only': True}, {}])
+def test_every_kind_of_run_says_if_there_is_new_code(tmp_path, monkeypatch, mode):
+    monkeypatch.setattr('parambot.bot.new_code', lambda: NewCode('main', 'b678455', '24cef13'))
+    opts = options(out_dir=str(tmp_path), **mode)
+    wiki = wiki_for(opts)
+    report = ParamBot(wiki, opts).run()
+    text = wiki.page(opts.report_page).saved[0] if mode else only_report(tmp_path)
+    assert "'''Bot operators:''' There is new code to deploy." in text
+    assert report.errors == report.setup == []
 
 
 def test_no_commit_no_comment(tmp_path, monkeypatch):

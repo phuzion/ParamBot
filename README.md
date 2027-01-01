@@ -61,7 +61,10 @@ replacement.
    and rules it read, and links each rules page, template and diff
    it names. It ends with a comment naming the git commit of the bot that
    wrote it, such as `<!-- ParamBot 24cef13 -->`. It's saved on every run,
-   so its history is a log of the runs.
+   so its history is a log of the runs. If the git server has newer code than
+   the run used, a line at the top tells the bot operators. The bot only asks
+   the server which commit its branch is at: it never fetches or deploys
+   anything itself.
 7. **Adds a line to the report history,** `User:ParamBot/ReportHistory`, on
    live and report-only runs, newest first: when the run started and ended,
    how long it took, whether it was live, a BRFA trial or reporting only, how
@@ -548,6 +551,7 @@ report history (`history`). Only `wiki` talks to the wiki.
 | `parambot/report.py` | The report page. |
 | `parambot/history.py` | The report history page: a line for each run. |
 | `parambot/messages.py` | Everything the bot says on the report, in edit summaries and when it stops. |
+| `parambot/updates.py` | Asking the git server whether there is newer code to deploy. |
 | `parambot/wiki.py` | Everything the bot asks of the wiki, through Pywikibot. |
 | `parambot/wikitext.py` | Small wikitext helpers. |
 | `docs/rules-instructions.mediawiki` | Instructions for rule writers, for the wiki. |

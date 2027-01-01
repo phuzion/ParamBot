@@ -758,6 +758,11 @@ def rules_page_missing(title: str) -> str:
     return f'Rules page {title} does not exist'
 
 
+def new_code(branch: str, latest: str, running: str) -> str:
+    return (f'There is new code to deploy. This run used commit {code(running)}, but '
+            f'{code(branch)} is now at {code(latest)}.')
+
+
 def stopped_early(reason: object) -> str:
     return f'Stopped early: {reason}'
 

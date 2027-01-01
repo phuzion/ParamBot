@@ -136,6 +136,7 @@ class Report:
     categories_populated: int = 0
     header: str = ''       # a page to transclude at the top, such as User:ParamBot/Header
     commit: str = ''       # the git commit the bot ran from, for a comment at the bottom
+    new_code: str = ''     # newer code is waiting to be deployed: a notice at the top
     links: Links = field(default_factory=Links)
     started: datetime | None = None   # when the run started, in UTC
     ended: datetime | None = None     # when it ended: when the report was written
@@ -205,6 +206,8 @@ class Report:
 
     def render(self, live: bool, report_only: bool = False) -> str:
         top = [f'{{{{{self.header}}}}}'] if self.header else []
+        notice = ([f"'''Bot operators:''' {self.links.wikitext(self.new_code)}", '']
+                  if self.new_code else [])
         bottom = f'<!-- ParamBot {self.commit} -->' if self.commit else ''
-        return '\n'.join([*top, HEADER, self.stats_line(live, report_only), '',
+        return '\n'.join([*top, HEADER, *notice, self.stats_line(live, report_only), '',
                           self.body()]) + bottom
