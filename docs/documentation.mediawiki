@@ -159,6 +159,9 @@ Each template's rules are on a page of their own, named after the template: [[Us
 
 [[User:ParamBot/LinkRule]] shows each line with links to the approved version, the current page, the changes since approval and the template.
 
+=== Shared rules ===
+Some rules are for many templates at once, such as the map parameters that a template accepts by having <code>mapframe_args=y</code> in its [[Module:Check for unknown parameters]] call. Those are on one page, such as [[User:ParamBot/Rules/Shared/Mapframe]], listed and approved like any other. The bot uses them for every template with that setting, even one with no rules page of its own, and for the wrappers it has rules for that pass their parameters on to one. A template's own rules win over shared ones, and a template listed under Inactive gets neither.
+
 === What a rules page looks like ===
 Each rules page holds an ordinary table, with the old names on the left and the new names on the right:
 

@@ -19,10 +19,11 @@ class Site:
     far as these tests need, and each page of API results has at most two
     redirects or edits."""
 
-    def __init__(self, redirects=None, contribs=()):
+    def __init__(self, redirects=None, contribs=(), found=()):
         self.expanded = []     # the text of each expandtemplates request
         self.queries = []      # the parameters of each API query
         self.redirect_map = redirects or {}
+        self.found = list(found)   # the titles a search finds
         self.contribs = list(contribs)   # (title, timestamp), newest first
 
     def expand_text(self, text, title):
@@ -40,6 +41,12 @@ class Site:
                 for title, timestamp in self.contribs[start:start + 2]]}}
             if start + 2 < len(self.contribs):
                 data['continue'] = {'uccontinue': str(start + 2), 'continue': '-||'}
+            return Request(data)
+        if params.get('list') == 'search':
+            start = params.get('sroffset', 0)
+            data = {'query': {'search': [{'title': t} for t in self.found[start:start + 2]]}}
+            if start + 2 < len(self.found):
+                data['continue'] = {'sroffset': start + 2, 'continue': '-||'}
             return Request(data)
         start = int(params.get('rdcontinue', 0))
         pairs = [(title, redirect) for title in params['titles'].split('|')
@@ -324,3 +331,13 @@ def test_last_change_says_when_and_by_whom(monkeypatch):
         datetime(2026, 10, 27, 4, 7, tzinfo=UTC), 'Some editor')
     monkeypatch.setattr('parambot.wiki.pywikibot.Page', lambda site, title: Revisions(False))
     assert Wiki(Site()).last_change('User:ParamBot/Run') is None
+
+
+def test_templates_with_a_setting_are_searched_for_without_their_subpages():
+    site = Site(found=['Template:Infobox road', 'Template:Infobox road/sandbox',
+                       'Template:Infobox bridge'])
+    assert Wiki(site).templates_with_setting('mapframe_args') == [
+        'Template:Infobox bridge', 'Template:Infobox road']
+    assert len(site.queries) == 2
+    assert site.queries[0]['srsearch'] == (
+        'insource:"mapframe_args" insource:/mapframe_args *= *[^ |}]/')

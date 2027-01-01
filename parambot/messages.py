@@ -208,6 +208,60 @@ def inactive_rules(templates: list[str]) -> str:
     return f'Inactive, so checked but not used: {", ".join(templates)}.'
 
 
+# -- shared rules ----------------------------------------------------------
+
+def _some(names: Sequence[str], limit: int = 5) -> str:
+    """a, b, c, d, e and 7 more."""
+    names = list(names)
+    if len(names) <= limit + 1:
+        return _and(names)
+    return _and([*names[:limit], f'{len(names) - limit} more'])
+
+
+def shared_without_setting(name: str, found: Sequence[str], known: Sequence[str]) -> str:
+    said = f'names {_and([para(setting) for setting in found])}' if found else 'names none'
+    return (f"The {name} rules are shared, so their table's caption must name one setting of "
+            f'{UNKNOWN_CHECK}, to say which templates they are for, but it {said}, so the bot '
+            f"isn't using them. Write {code('|+ Templates using {{para|mapframe_args}}')}, with "
+            f'{" or ".join(para(setting) for setting in known)}.')
+
+
+def shared_twice(setting: str, names: list[str]) -> str:
+    return (f'{_and(names)} are both shared rules for templates using {para(setting)}, so the '
+            'bot ignored them. Put all of the rules for a setting on one page.')
+
+
+def shared_unused(name: str, setting: str) -> str:
+    return (f'{name}: no template the bot has rules for uses {para(setting)}, so these rules '
+            'do nothing.')
+
+
+def shared_waiting(name: str, rules: int, waiting: Sequence[str], templates: int) -> str:
+    """waiting: the templates, out of templates, that still accept an old name."""
+    which = (f'all {templates} templates they are for' if len(waiting) == templates > 1
+             else _some(waiting))
+    return (f'{name}: {count(rules, "rule")} {"waits" if rules == 1 else "wait"} on {which}, '
+            f'which still {"accept" if len(waiting) > 1 else "accepts"} the old names. That is '
+            'normal: they start working on each template once it drops those names.')
+
+
+def shared_target_not_accepted(name: str, old: str, new: str, templates: Sequence[str]) -> str:
+    return (f'{name}: the rule {para(old)} → {para(new)} renames to a parameter that '
+            f'{_some(templates)} {"does" if len(templates) == 1 else "do"} not accept. Check the '
+            f'spelling of {para(new)}.')
+
+
+def shared_only(name: str, templates: list[str]) -> str:
+    return (f'{name} is also used for {count(len(templates), "template")} with no rules page: '
+            f'{_and(templates)}. To keep one out, list a rules page for it under '
+            '"== Inactive ==".')
+
+
+def shared_search_failed(setting: str) -> str:
+    return (f"The search for templates using {para(setting)} failed, so this run used the shared "
+            'rules only for templates with a rules page. The next run will try again.')
+
+
 # -- tables and rows -------------------------------------------------------
 
 def two_categories(template: str, first: str, second: str) -> str:
@@ -529,8 +583,10 @@ def both_set(old: str, new: str) -> str:
     return f'{para(old)} and {para(new)} are both set, to different values'
 
 
-def several_rules_match(rules: list[str]) -> str:
-    return (f'more than one "#" rule matches it ({"; ".join(rules)}), so the bot left it alone. '
+def several_rules_match(rules: list[str], numbered: bool = True) -> str:
+    """numbered: whether they're all "#" rules, rather than from shared rules."""
+    kind = '"#" rule' if numbered else 'rule'
+    return (f'more than one {kind} matches it ({"; ".join(rules)}), so the bot left it alone. '
             'Delete one of those rows, or add a row for this exact name')
 
 

@@ -23,5 +23,8 @@ __NOTOC__
 * {{User:ParamBot/LinkRule|Infobox person|1312345603}}
 * {{User:ParamBot/LinkRule|Infobox officeholder|1312345604}}
 
+=== Shared ===
+* {{User:ParamBot/LinkRule|Shared/Mapframe|1312345606}}
+
 == Inactive ==
 * {{User:ParamBot/LinkRule|Infobox organization|1312345605}}: waiting for the template's own cleanup to finish
