@@ -54,12 +54,10 @@ def test_check_rules_runs_against_the_real_wiki(tmp_path):
 def test_the_modules_map_parameters_can_be_read(wiki):
     # If this fails, Module:Check for unknown parameters has changed shape,
     # and every run is switching off the rules of templates using
-    # mapframe_args or pushpin_map_args, until map_params is updated.
+    # mapframe_args or pushpin_map_args, until map_list_pages is updated.
     names = module_map_params(wiki)
     assert names is not None
-    # mapframe-zoom until Template talk:Infobox mapframe's switch is done.
-    assert names['mapframe_args'] & {'mapframe-zoom', 'mapframe_zoom'}
-    assert 'coordinates' in names['mapframe_args']
+    assert {'mapframe_zoom', 'coordinates'} <= names['mapframe_args']
     assert {'pushpin_map', 'coordinates'} <= names['pushpin_map_args']
 
 

@@ -245,9 +245,9 @@ listed under *Inactive* is left out. The report says what's wrong with shared
 rules once, not for each template. See
 [`examples/rules/Shared/Mapframe.mediawiki`](examples/rules/Shared/Mapframe.mediawiki).
 
-The bot reads the settings' names from the module's `mapframe_params` and
-`pushpin_map_params` lists only, so a rule there starts working when its old
-name leaves the list.
+The bot reads the names each setting accepts from the page the module loads
+them from, such as `Module:Check for unknown parameters/mapframe`, so a shared
+rule starts working when its old name leaves that page.
 
 Each template's rules are an ordinary wikitable, so its page reads on the
 wiki as exactly what the bot will do:

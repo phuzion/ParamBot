@@ -28,13 +28,15 @@ from .luapattern import LuaPattern, LuaPatternError
 from .wikitext import normalize_category, normalize_template_name, param_name, strip_comments
 
 __all__ = ['KnownParams', 'WrappedParams', 'Wrapper', 'known_params', 'map_params',
-           'wrapper_call', 'categories_in', 'scaffold_table']
+           'map_list_pages', 'listed_names', 'wrapper_call', 'categories_in', 'scaffold_table']
 
 # Module:Check for unknown parameters accepts a list of map parameters of its
-# own when a template's call has |mapframe_args=y or |pushpin_map_args=y:
-# {the setting: the Lua table in the module that lists them}.  The bot reads
-# the lists from the module on every run (map_params), rather than keep a copy
-# that would drift whenever the module changed.
+# own when a template's call has |mapframe_args=y or |pushpin_map_args=y.
+# Each list is on a page of its own, such as Module:Check for unknown
+# parameters/mapframe, which the module names (map_list_pages); until January
+# 2027 they were Lua tables in the module itself (map_params), named here:
+# {the setting: its table}.  The bot reads them on every run, rather than keep
+# a copy that would drift whenever they changed.
 MAP_SETTINGS = {'mapframe_args': 'mapframe_params', 'pushpin_map_args': 'pushpin_map_params'}
 UNKNOWN_CHECK_MODULE = 'Module:Check for unknown parameters'
 
@@ -291,8 +293,8 @@ def _list(value: str) -> list[str]:
 
 def map_params(module_source: str) -> dict[str, frozenset[str]] | None:
     """The map parameters Module:Check for unknown parameters accepts for
-    each setting in MAP_SETTINGS, read from the module's source: {setting:
-    names}.  None if the module doesn't have them where the bot expects, as
+    each setting in MAP_SETTINGS, if they're listed in the module's own
+    source: {setting: names}.  None if the module doesn't have them where the bot expects, as
     a list of plain names, used for that setting: it may have changed in a
     way the bot doesn't understand, so it mustn't guess."""
     found: dict[str, frozenset[str]] = {}
@@ -304,12 +306,56 @@ def map_params(module_source: str) -> dict[str, frozenset[str]] | None:
                 and re.search(r'\bipairs\(\s*' + table + r'\s*\)', code))
         if not m or not uses:
             return None
-        items = [item.strip() for item in m.group(1).split(',') if item.strip()]
-        names = [re.fullmatch(r"'([^'\\]+)'|\"([^\"\\]+)\"", item) for item in items]
-        if not names or not all(names):
-            return None   # something besides plain names: the bot can't tell
-        found[setting] = frozenset(n.group(1) or n.group(2) for n in names if n)
+        names = _lua_names(m.group(1))
+        if names is None:
+            return None
+        found[setting] = names
     return found
+
+
+def _lua_names(items: str) -> frozenset[str] | None:
+    """The strings in the inside of a Lua table, or None if it's empty or
+    has anything besides plain strings: the bot can't tell what that is."""
+    names = [re.fullmatch(r"'([^'\\]+)'|\"([^\"\\]+)\"", item.strip())
+             for item in items.split(',') if item.strip()]
+    if not names or not all(names):
+        return None
+    return frozenset(n.group(1) or n.group(2) for n in names if n)
+
+
+def map_list_pages(module_source: str) -> dict[str, str] | None:
+    """The pages Module:Check for unknown parameters loads each setting's map
+    parameters from: {setting: title}.  None unless, for every setting, the
+    module does exactly what the bot expects, which is to accept each name
+    on the page as it is:
+
+        if isnotempty(args['mapframe_args']) then
+            for _, v in ipairs(mw.loadData('Module:...')) do
+                knownargs[v] = 1
+            end
+        end
+    """
+    code = re.sub(r'--[^\n]*', '', module_source)   # Lua's comments
+    pages: dict[str, str] = {}
+    for setting in MAP_SETTINGS:
+        uses = re.findall(r"args\[\s*['\"]" + setting + r"['\"]\s*\]", code)
+        m = re.search(
+            r"\bif\s+isnotempty\(\s*args\[\s*['\"]" + setting + r"['\"]\s*\]\s*\)\s*then\s+"
+            r"for\s+_\s*,\s*(\w+)\s+in\s+ipairs\(\s*mw\.loadData\(\s*"
+            r"(['\"])(Module:[^'\"\\]+)\2\s*\)\s*\)\s*do\s+"
+            r'knownargs\[\s*\1\s*\]\s*=\s*(?:1|true)\s+end\s+end\b', code)
+        if m is None or len(uses) != 1:
+            return None
+        pages[setting] = m.group(3)
+    return pages
+
+
+def listed_names(page_source: str) -> frozenset[str] | None:
+    """The names on a page that map_list_pages gives, which just returns a
+    table of them, or None if it does anything else."""
+    code = re.sub(r'--[^\n]*', '', page_source)
+    m = re.fullmatch(r'\s*return\s*\{([^{}]*)\}\s*;?\s*', code)
+    return _lua_names(m.group(1)) if m else None
 
 
 def known_params(source: str, map_names: Mapping[str, frozenset[str]] | None = None

@@ -3,12 +3,27 @@
 import dataclasses
 
 import pytest
-from fakes import OFFICEHOLDER_SOURCE, UNKNOWN_CHECK_SOURCE, FakePage, FakeWiki
+from fakes import (
+    MAPFRAME_LIST,
+    OFFICEHOLDER_SOURCE,
+    PUSHPIN_LIST,
+    UNKNOWN_CHECK_BY_PAGE,
+    UNKNOWN_CHECK_SOURCE,
+    FakePage,
+    FakeWiki,
+)
 
 from parambot import messages as msg
 from parambot.fixer import fix_wikitext
 from parambot.messages import plain
-from parambot.prepare import _numbered, _runs, category_problem, prepare, template_categories
+from parambot.prepare import (
+    _numbered,
+    _runs,
+    category_problem,
+    module_map_params,
+    prepare,
+    template_categories,
+)
 from parambot.report import Report
 from parambot.rules import parse_config
 from parambot.templatescan import UNKNOWN_CHECK_MODULE, KnownParams
@@ -476,3 +491,41 @@ def test_the_numbers_a_rule_stands_for():
     assert names[:3] == ['caps', 'caps1', 'caps2'] and names[-1] == 'caps100'
     assert len(list(_numbered('a#_b#'))) == 31 * 31
     assert '#_of_unit2' in _numbered('&#35;_of_unit#')
+
+
+# -- the module's lists, on pages of their own ------------------------------
+
+MAPS = OFFICEHOLDER_SOURCE.replace('| name |', '|mapframe_args=y| name |')
+PUSHPIN = OFFICEHOLDER_SOURCE.replace('| name |', '|pushpin_map_args=y| name |')
+
+
+def with_lists(source, **lists):
+    pages = {MAPFRAME_LIST: "return { 'mapframe_zoom' }", PUSHPIN_LIST: "return { 'pushpin_map' }",
+             **{MAPFRAME_LIST if k == 'mapframe' else PUSHPIN_LIST: v for k, v in lists.items()}}
+    return FakeWiki(FakePage(OFFICEHOLDER, source),
+                    FakePage(UNKNOWN_CHECK_MODULE, UNKNOWN_CHECK_BY_PAGE),
+                    *(page if isinstance(page, FakePage) else FakePage(title, page)
+                      for title, page in pages.items()))
+
+
+def test_map_parameters_are_read_from_the_pages_the_module_loads():
+    wiki = with_lists(MAPS)
+    assert module_map_params(wiki) == {'mapframe_args': {'mapframe_zoom'},
+                                       'pushpin_map_args': {'pushpin_map'}}
+    prepared, report = run_prepare(wiki, officeholder(('termstart', 'term_start')))
+    [target] = prepared.ready
+    assert target.still_accepts('mapframe_zoom') and target.rejects('mapframe-zoom')
+    assert report.problems == []
+
+
+@pytest.mark.parametrize('page', [
+    FakePage(MAPFRAME_LIST, exists=False), FakePage(MAPFRAME_LIST, broken=True),
+    'return names'])
+def test_a_list_page_that_cannot_be_read_only_affects_its_own_setting(page, caplog):
+    rules = officeholder(('termstart', 'term_start'))
+    prepared, report = run_prepare(with_lists(MAPS, mapframe=page), rules)
+    assert prepared.ready == []
+    assert "couldn't read that list" in report.problems[0]
+    assert any(MAPFRAME_LIST in message for message in caplog.messages)
+    prepared, report = run_prepare(with_lists(PUSHPIN, mapframe=page), rules)
+    assert len(prepared.ready) == 1 and report.problems == []
