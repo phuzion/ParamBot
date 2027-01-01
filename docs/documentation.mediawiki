@@ -7,7 +7,7 @@
   Every <syntaxhighlight> example here is checked by tests/test_docs.py.
 -->
 {{User:ParamBot/Header}}
-'''ParamBot''' puts back template parameter renames that reverts have undone. When a template stops accepting an old parameter name and an edit brings that name back into an article, ParamBot renames it to the new name. It changes nothing else.
+'''ParamBot''' puts back template parameter renames that reverts have undone. When a template stops accepting an old parameter name and an edit brings that name back into an article, ParamBot renames it to the new name. It also deletes unnamed parameters the template doesn't accept, such as a stray <code>| death_place</code> with no "=". It changes nothing else.
 
 {| class="wikitable"
 |-
@@ -76,6 +76,9 @@ For each old parameter it finds in a call to a template it has rules for:
 |}
 
 Rules can also say that an old parameter was dropped with no replacement. The bot then deletes it and its value, which the template was ignoring anyway.
+
+=== Unnamed parameters ===
+Every template with a rules page also gets its unnamed (positional) parameters tidied, if the template doesn't accept them. These are usually a parameter whose "=" went missing, such as <code>| death_place</code>, or a stray "|". The bot deletes an unnamed parameter that is empty, or that holds only a name the template accepts or a rule names. One that holds other text, such as <code><nowiki>| Born in [[London]]</nowiki></code>, is listed for a human, who can give it its right name. The bot leaves unnamed parameters alone if the template takes numbered parameters, if the call names one, such as <code>|2=</code>, or if they hold a comment. Empty ones are only tidied when it's editing the article anyway.
 
 === An example ===
 With rules renaming {{para|imagesize}} and {{para|termstart#}}, removing {{para|nationality}}, and merging {{para|alma_mater}} into {{para|education}}, this infobox:

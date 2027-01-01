@@ -10,6 +10,7 @@ text, can bring those names back. The infobox then silently drops that
 information, and the article lands in the template's *Pages using
 &lt;template&gt; with unknown parameters* category. ParamBot checks those
 categories four times a day and renames the old parameters to the new ones.
+It also removes stray unnamed parameters, such as `| death_place` with no `=`.
 It never reverts anyone's edit and changes nothing else.
 
 **Status:** approved on 17 October 2026 at
@@ -31,6 +32,21 @@ For each old parameter it finds in a call to the template:
 
 Rules can also say `remove`, for parameters that were dropped with no
 replacement.
+
+Every template with a rules page also gets its **unnamed (positional)
+parameters** tidied, when the template doesn't accept them, as in
+[this edit](https://en.wikipedia.org/w/index.php?diff=1390212123):
+
+| Unnamed parameter | What the bot does |
+|---|---|
+| empty, such as a stray `\|` | removes it, but only when editing the page anyway |
+| a name the template accepts or a rule names, such as `\| death_place` with no `=` | removes it |
+| any other text | lists the page for human review |
+| holds a comment | nothing |
+
+It needs the template's list of accepted parameters for this, and leaves
+unnamed parameters alone in a template that takes numbered parameters, or a
+call that names one (`|2=`), since removing one would renumber the rest.
 
 ## How a run works
 

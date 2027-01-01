@@ -296,3 +296,95 @@ def test_two_number_rules_for_one_name_are_left_for_a_human():
     assert (issue.param, issue.target) == ('image13', None)
     assert plain(issue.reason).startswith(
         'more than one "#" rule matches it ("image1#" → "picture#"; "image#" → "photo#")')
+
+
+# Unnamed (positional) parameters.
+
+PERSON_KNOWN = KnownParams({'name', 'birth_date', 'death_date', 'death_place', 'education'})
+
+
+def with_person(targets, **changes):
+    """targets, with the Infobox person ones changed."""
+    return [replace(t, **changes) if t.template == 'Infobox person' else t for t in targets]
+
+
+def test_unnamed_parameter_holding_a_name_is_removed(targets):
+    # As in https://en.wikipedia.org/w/index.php?diff=1390212123
+    r = fix('''
+        {{Infobox person
+        | name = Foo
+        | birth_date = 30 April 1844
+        | death_place
+        | death_date = 7 May 1921
+        }}
+        ''', with_person(targets, known=PERSON_KNOWN))
+    assert r.text == textwrap.dedent('''\
+        {{Infobox person
+        | name = Foo
+        | birth_date = 30 April 1844
+        | death_date = 7 May 1921
+        }}
+        ''')
+    assert [c.describe() for c in r.changes] == ['removed unnamed parameter "death_place"']
+    assert r.substantive and not r.issues
+
+
+def test_unnamed_parameter_holding_an_old_name_is_removed(targets):
+    r = fix('{{Infobox person|name=Foo|alma_mater}}', with_person(targets, known=PERSON_KNOWN))
+    assert r.text == '{{Infobox person|name=Foo}}'
+    assert r.substantive
+
+
+def test_empty_unnamed_parameters_are_removed_only_with_other_changes(targets):
+    text = '''
+        {{Infobox person
+        | name = Foo
+        |
+        |}}
+        '''
+    r = fix(text, with_person(targets, known=PERSON_KNOWN))
+    assert r.text == '{{Infobox person\n| name = Foo\n}}\n'
+    assert [c.describe() for c in r.changes] == ['removed empty unnamed parameter'] * 2
+    assert r.changed and not r.substantive
+
+    r = fix(text.replace('| name = Foo', '| name = Foo\n        | death_place'),
+            with_person(targets, known=PERSON_KNOWN))
+    assert r.text == '{{Infobox person\n| name = Foo\n}}\n'
+    assert r.substantive
+
+
+def test_unnamed_parameter_holding_text_is_left_for_review(targets):
+    r = fix('{{Infobox person|name=Foo|Born in [[London]]|death_place}}',
+            with_person(targets, known=PERSON_KNOWN))
+    assert r.text == '{{Infobox person|name=Foo|Born in [[London]]}}'
+    assert [(i.param, plain(i.reason)) for i in r.issues] == [
+        ('1', 'an unnamed parameter holds "Born in [[London]]", which the template does not '
+              'show; give it the right name or remove it')]
+
+
+def test_unnamed_parameter_with_a_comment_is_left_alone(targets):
+    r = fix('{{Infobox person|name=Foo|<!-- note -->|death_place <!-- x -->}}',
+            with_person(targets, known=PERSON_KNOWN))
+    assert not r.changed
+    assert [i.param for i in r.issues] == ['2']
+
+
+def test_unnamed_parameters_need_the_accepted_list(targets):
+    r = fix('{{Infobox person|name=Foo|death_place}}', targets)
+    assert not r.changed and not r.issues
+
+
+@pytest.mark.parametrize('known, text', [
+    (KnownParams({'1', 'name', 'death_place'}), '{{Infobox person|name=Foo|death_place}}'),
+    (PERSON_KNOWN, '{{Infobox person|name=Foo|death_place|2=x}}'),
+])
+def test_unnamed_parameters_left_where_numbers_matter(targets, known, text):
+    r = fix(text, with_person(targets, known=known))
+    assert not r.changed and not r.issues
+
+
+def test_unnamed_parameters_of_other_templates_are_left_alone(targets):
+    text = '{{Infobox person|name=Foo|death_place {{Other|death_place|}}}}'
+    r = fix(text, with_person(targets, known=PERSON_KNOWN))
+    assert r.text == text
+    assert [i.param for i in r.issues] == ['1']
