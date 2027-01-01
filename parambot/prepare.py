@@ -33,6 +33,8 @@ from .templatescan import (
     Wrapper,
     categories_in,
     known_params,
+    listed_names,
+    map_list_pages,
     map_params,
     wrapper_call,
 )
@@ -329,18 +331,39 @@ def _runs(names: list[str]) -> list[str | tuple[str, str]]:
 
 def module_map_params(wiki: Wiki) -> dict[str, frozenset[str]] | None:
     """The map parameters Module:Check for unknown parameters accepts for
-    mapframe_args and pushpin_map_args, read from the module itself, or None
-    if the bot can't read them: then templates using those settings have
-    their rules switched off."""
+    mapframe_args and pushpin_map_args, read from the pages it loads them
+    from, or from the module itself, or None if the bot can't tell.  A
+    setting whose page it can't read is left out.  Templates using a setting
+    that isn't here have their rules switched off."""
     page = wiki.page(UNKNOWN_CHECK_MODULE)
     try:
         source = page.text if page.exists() else ''
     except Exception as error:
         log.warning('Could not read %s: %s', UNKNOWN_CHECK_MODULE, error)
         return None
+    titles = map_list_pages(source)
+    if titles is not None:
+        return _map_lists(wiki, titles)
     found = map_params(source)
     if found is None:
         log.warning("Could not find the map parameters' lists in %s", UNKNOWN_CHECK_MODULE)
+    return found
+
+
+def _map_lists(wiki: Wiki, titles: dict[str, str]) -> dict[str, frozenset[str]]:
+    """{setting: the names on its page}, without any the bot can't read."""
+    found: dict[str, frozenset[str]] = {}
+    for setting, title in titles.items():
+        try:
+            page = wiki.page(title)
+            names = listed_names(page.text) if page.exists() else None
+        except Exception as error:
+            log.warning('Could not read %s: %s', title, error)
+            continue
+        if names is None:
+            log.warning('Could not find a list of parameters in %s', title)
+            continue
+        found[setting] = names
     return found
 
 

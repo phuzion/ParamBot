@@ -1,5 +1,5 @@
 import pytest
-from fakes import UNKNOWN_CHECK_SOURCE
+from fakes import MAPFRAME_LIST, PUSHPIN_LIST, UNKNOWN_CHECK_BY_PAGE, UNKNOWN_CHECK_SOURCE
 
 from parambot.rules import parse_config
 from parambot.templatescan import (
@@ -9,6 +9,8 @@ from parambot.templatescan import (
     _to_number_form,
     categories_in,
     known_params,
+    listed_names,
+    map_list_pages,
     map_params,
     scaffold_table,
     wrapper_call,
@@ -333,3 +335,37 @@ def test_the_names_a_wrapper_lists():
     # What it keeps, its aliases, and the wrapped template's names it passes on.
     assert {'service_years', 'battles', 'known_for', 'other_name', 'birth_name'} <= listed
     assert all(name in known for name in listed)
+
+
+# -- the module's lists, on pages of their own ------------------------------
+
+def test_the_module_names_the_pages_its_lists_are_on():
+    assert map_list_pages(UNKNOWN_CHECK_BY_PAGE) == {
+        'mapframe_args': MAPFRAME_LIST, 'pushpin_map_args': PUSHPIN_LIST}
+    # Lists in the module itself are map_params's.
+    assert map_list_pages(UNKNOWN_CHECK_SOURCE) is None
+    assert map_params(UNKNOWN_CHECK_BY_PAGE) is None
+
+
+@pytest.mark.parametrize('old, new', [
+    # Accepting more than what's listed, as it did in December 2026.
+    ('knownargs[v] = 1', "knownargs[v] = 1\n\t\t\tknownargs[(v:gsub('_', '-'))] = 1"),
+    ('knownargs[v] = 1', "knownargs['x' .. v] = 1"),
+    ('mw.loadData(', 'combine('),
+    (f"'{MAPFRAME_LIST}'", f"'{MAPFRAME_LIST}' .. suffix"),
+    ("args['mapframe_args']", "args['map_args']"),
+    ('return p\n', "if args['mapframe_args'] then more() end\nreturn p\n")])
+def test_a_module_that_does_anything_else_with_its_lists_is_not_read(old, new):
+    assert old in UNKNOWN_CHECK_BY_PAGE
+    assert map_list_pages(UNKNOWN_CHECK_BY_PAGE.replace(old, new, 1)) is None
+
+
+def test_a_list_page():
+    assert listed_names("-- Names.\nreturn {\n\t'a',   -- first\n\t\"b_c\",\n}") == {'a', 'b_c'}
+
+
+@pytest.mark.parametrize('source', [
+    '', 'return {}', "return { 'a', b }", "return { 'a', { 'b' } }", "return { x = 'a' }",
+    "local t = { 'a' }\nreturn t", "return { 'a' }, 1"])
+def test_a_list_page_the_bot_cannot_read(source):
+    assert listed_names(source) is None

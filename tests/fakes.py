@@ -58,6 +58,31 @@ end
 return p
 '''
 
+# The same module since January 2027, with each list on a page of its own.
+MAPFRAME_LIST = 'Module:Check for unknown parameters/mapframe'
+PUSHPIN_LIST = 'Module:Check for unknown parameters/pushpin map'
+UNKNOWN_CHECK_BY_PAGE = f'''local p = {{}}
+
+function p._check(args, pargs)
+\tlocal knownargs = {{}}
+
+\t-- the built-in lists are on their own pages, loaded only when asked for
+\tif isnotempty(args['mapframe_args']) then
+\t\tfor _, v in ipairs(mw.loadData('{MAPFRAME_LIST}')) do
+\t\t\tknownargs[v] = 1
+\t\tend
+\tend
+
+\tif isnotempty(args['pushpin_map_args']) then
+\t\tfor _, v in ipairs(mw.loadData('{PUSHPIN_LIST}')) do
+\t\t\tknownargs[v] = 1
+\t\tend
+\tend
+end
+
+return p
+'''
+
 
 def link_rule(template, revision=''):
     """How the rules page lists a template's rules page."""
